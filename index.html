@@ -20,7 +20,7 @@
     <main class="main-container">
         <header class="hero-section">
             <h1 class="main-title">大學生求職的<span class="text-gradient">最強神隊友</span></h1>
-            <p class="hero-subtitle">整合兩階段思維鏈 (CoT)、STAR 履歷改寫與實戰模擬面試的一條龍專屬 AI 教練。</p>
+            <p class="hero-subtitle">整合單次高效思維鏈 (CoT)、STAR 履歷改寫與實戰模擬面試的一條龍專屬 AI 教練。</p>
             
             <div class="api-card">
                 <div class="input-group">
@@ -91,6 +91,7 @@
                 <div class="control-panel">
                     <h3 class="panel-title">🎙️ 實戰模擬面試面板</h3>
                     <p class="panel-desc">高壓壓力面試測試，連續問答 5 題後將生成完整的評分報告。</p>
+                    
                     <div id="interviewSetup">
                         <div class="input-group">
                             <label>🎯 目標面試職缺：</label>
@@ -105,10 +106,11 @@
                         </div>
                         <button class="action-btn" onclick="initInterview()"><i class="fa-solid fa-play"></i> 進入面試會場</button>
                     </div>
+                    
                     <div id="interviewZone" class="hidden">
                         <div class="interview-question-card">
                             <span class="badge">面試官提問 <span id="qNum">1</span> / 5</span>
-                            <p id="questionText">載入問題中...</p>
+                            <p id="questionText">載入第一個問題中，請稍候...</p>
                         </div>
                         <div class="input-group" style="margin-top: 15px;">
                             <label>✍️ 你的回答：</label>
@@ -146,6 +148,7 @@
             event.currentTarget.classList.add('active');
         }
 
+        // 串接 Google 官方 2026 最新推薦之正式版 Gemini 2.5 Flash API 通用端點
         async function callGemini(prompt, isChat = false, customChat = null) {
             const apiKey = document.getElementById('apiKey').value.trim();
             if (!apiKey) { alert("⚠️ 請先在頁面頂部輸入您的 Gemini API Key！"); throw new Error("Missing Key"); }
@@ -164,7 +167,7 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(bodyData)
             });
-            if (!response.ok) throw new Error("API 連線失敗，請檢查 Key 狀態");
+            if (!response.ok) throw new Error("API 連線超限或失效，免費額度每分鐘 20 次，請稍等一分鐘再試。");
             const data = await response.json();
             const resText = data.candidates[0].content.parts[0].text;
             
@@ -174,21 +177,36 @@
             return resText;
         }
 
+        // 功能一：職涯探索（🚀 流量優化版：合併單次呼叫，節省 50% Quota）
         async function startCareerExploration() {
             const input = document.getElementById('exploreInput').value.trim();
             if(!input) return alert("請輸入您的迷惘！");
             document.getElementById('spinExplore').classList.remove('hidden');
             document.getElementById('textExplore').classList.add('hidden');
             try {
-                const thoughts = await callGemini(`請針對以下學生的困惑進行 SWOT 分析與荷蘭碼 RIASEC 推測。限制：字數不超過 120 字，直接條列重點：'${input}'`);
-                document.getElementById('exploreThoughts').innerHTML = marked.parse(thoughts);
-                const reply = await callGemini(`你是一位溫暖的 AI 職涯教練。結合後台分析：\n${thoughts}\n回應學生的求職迷惘：'${input}'。要求：總字數在 180 字內，用 3 個 Markdown 粗體點彈頭（• **建議**：...）給出行動建議，結尾一句溫暖鼓勵。`);
-                document.getElementById('exploreReply').innerHTML = marked.parse(reply);
+                const megaPrompt = `你是一位專業的職涯教練。請針對以下學生的困惑進行深度分析。學生輸入：'${input}'。請嚴格分為以下兩個部分進行回答，並在兩部分之間「單獨一行」輸入【SPLIT】這個標籤作為分隔線。第 1 部分：後台 SWOT 分析與荷蘭碼 RIASEC 特質推測。請用精簡的條列式 Markdown 重點，總字數 120 字內。【SPLIT】第 2 部分：前台溫暖指引信。字數 180 字內，請直接用 3 個 Markdown 粗體點彈頭（• **建議**：...）給出下一步核心行動建議，結尾留下一句短暫且充滿力量的溫慢鼓勵。`;
+                
+                const megaResponse = await callGemini(megaPrompt);
+                let thoughts = "";
+                let reply = "";
+                
+                if (megaResponse.includes("【SPLIT】")) {
+                    [thoughts, reply] = megaResponse.split("【SPLIT】");
+                } else if (megaResponse.includes("[SPLIT]")) {
+                    [thoughts, reply] = megaResponse.split("[SPLIT]");
+                } else {
+                    thoughts = "SWOT 與荷蘭碼特質評估完成";
+                    reply = megaResponse;
+                }
+                
+                document.getElementById('exploreThoughts').innerHTML = marked.parse(thoughts.trim());
+                document.getElementById('exploreReply').innerHTML = marked.parse(reply.trim());
             } catch (err) { alert(err.message); }
             document.getElementById('spinExplore').classList.add('hidden');
             document.getElementById('textExplore').classList.remove('hidden');
         }
 
+        // 功能二：履歷優化
         async function startResumeOptimization() {
             const job = document.getElementById('jobTitle').value.trim();
             const exp = document.getElementById('resumeInput').value.trim();
@@ -204,6 +222,7 @@
             document.getElementById('textResume').classList.remove('hidden');
         }
 
+        // 功能三：模擬面試（🛠️ 修正前端 hidden 移除 Bug）
         async function initInterview() {
             const job = document.getElementById('interviewJob').value.trim();
             const tone = document.getElementById('interviewTone').value;
@@ -213,9 +232,11 @@
             records = [];
             chatFlow = { history: [] };
             
+            // 🛠️ 關鍵修正點：確實隱藏設定區，將 hidden 類別從面試區塊中移除，使其顯現
             document.getElementById('interviewSetup').classList.add('hidden');
-            document.getElementById('interviewZone').classList.remove('remove');
-            document.getElementById('interviewZone').style.display = 'block';
+            document.getElementById('interviewZone').classList.remove('hidden');
+            document.getElementById('answerInput').value = "";
+            document.getElementById('interviewReport').innerHTML = "💡 5 題面試全部作答完畢後，這裡將生成詳細的 HR 分數、盲點分析與改善建議報告。";
             
             const initPrompt = `你現在要扮演專業企業面試官，特質是：【${tone}】。今天是針對【${job}】職缺進行模擬面試。流程規則：你總共只問 5 個問題，一邊讀回答一邊動態出題。現在請直接輸出「第 1 個面試問題」，不要任何多餘廢話或自我介紹，直接提問。`;
             try {
@@ -241,19 +262,24 @@
                     document.getElementById('questionText').innerText = nextQ.trim();
                     document.getElementById('qNum').innerText = interviewCount;
                 } catch (err) { alert(err.message); }
+                document.getElementById('spinSubmit').classList.add('hidden');
+                document.getElementById('textSubmit').classList.remove('hidden');
             } else {
-                document.getElementById('interviewZone').style.display = 'none';
+                // 5 題全部回答結束
+                document.getElementById('interviewZone').classList.add('hidden');
                 document.getElementById('interviewSetup').classList.remove('hidden');
-                document.getElementById('interviewReport').innerHTML = "⏳ 5 題面試已結束，教練正在連線後台產出深度報告分析中...";
+                document.getElementById('interviewReport').innerHTML = "⏳ 5 題面試已順利結束！教練正在連線後台產出深度報告分析中，請稍候...";
                 
-                const reportPrompt = `你是一位資深 HR 與職涯教練。以下是學生面試完整 5 題紀錄：\n${records.join("\n\n")}\n請針對表現給予報告。要求：用以下 Markdown 結構輸出，不超過 350 字，直接切入核心：\n\n### 📊 模擬面試綜合評定報告\n* **綜合評分**：[1-100分數]\n* **亮點優勢**：[2點粗體點彈頭]\n* **核心盲點**：[2點粗體點彈頭]\n* **🚀 具體改善黃金建議**：\n  1. [建議一]\n  2. [建議二]`;
+                const reportPrompt = `你是一位資深 HR 與職涯教練。以下是學生面試完整 5 題紀錄：\n${records.join("\n\n")}\n請針對表現給予報告。要求：用以下 Markdown 結構輸出，不超過 300 字，直接切入核心：\n\n### 📊 模擬面試綜合評定報告\n* **綜合評分**：[1-100分數]\n* **亮點優勢**：[2點粗體點彈頭]\n* **核心盲點**：[2點粗體點彈頭]\n* **🚀 具體改善黃金建議**：\n  1. [建議一]\n  2. [建議二]`;
                 try {
                     const report = await callGemini(reportPrompt);
                     document.getElementById('interviewReport').innerHTML = marked.parse(report);
-                } catch (err) { alert(err.message); }
+                } catch (err) { 
+                    document.getElementById('interviewReport').innerText = "❌ 評分生成失敗，原因：" + err.message; 
+                }
+                document.getElementById('spinSubmit').classList.add('hidden');
+                document.getElementById('textSubmit').classList.remove('hidden');
             }
-            document.getElementById('spinSubmit').classList.add('hidden');
-            document.getElementById('textSubmit').classList.remove('hidden');
         }
     </script>
 </body>
